@@ -4,7 +4,7 @@
 
 Query manufacturing, material handling and freight data from Python, REST or an MCP client. Version **0.2.0** offers **25 public dataset queries** and **6 optional integrations**. These are dataset-level connectors across multiple providers. Several reuse a provider's API. No LLM subscription or database is required.
 
-**[Connect to ChatGPT](CHATGPT.md)** · [All connector examples](SOURCES.md) · [Release notes](CHANGELOG.md) · [Roadmap](ROADMAP.md)
+**[Connect to ChatGPT](CHATGPT.md)** | [All connector examples](SOURCES.md) | [Release notes](CHANGELOG.md) | [Roadmap](ROADMAP.md)
 
 ## Questions to try
 
