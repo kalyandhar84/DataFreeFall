@@ -1,21 +1,16 @@
 # DataFreeFall roadmap
 
-## 0.1.0 · Initial release
-- Ten read-only integrations, a small HS equipment reference and shared Python, REST and MCP interfaces.
-- Local cache, provider attribution, Docker recipe and offline CI.
+## Shipped in 0.2.0
+See [release notes](CHANGELOG.md) and [coverage](SOURCES.md). Public examples are independently runnable with python smoke.py.
 
-## 0.1.x · Reliability
-- Verify FRED, Census, EIA and SEC against live accounts with opt-in tests.
-- Track endpoint changes, quota signals and empty responses. Add bounded retries for transient failures and per-provider throttling.
-- Publish a compatibility matrix for clients and operating systems.
+## 0.2.x · Reliability
+- Add opt-in live checks for key-backed services and representative OSHA file versions.
+- Improve quota handling, pagination, upstream schema checks and freshness warnings.
+- Add reporting-period checks for company comparisons and regression tests for source workbooks.
 
-## 0.2 · Material handling
-- Add Census manufacturers' shipments, inventories and orders, bilateral exports and quantity metadata.
-- Map HS revisions to equipment terms and NAICS industries with explicit scope notes.
-- Add pagination and comparable observations with units, currency, revision and quality flags.
+## 0.3 · Equipment intelligence
+- Version HS and NAICS relationships with scope notes for conveyors, AGVs and industrial trucks.
+- Add patent keyword search, additional labor safety sources and current commodity series.
+- Prioritize national manufacturing statistics in Japan, Mexico, Canada and Germany.
 
-## 0.3 · Industrial coverage
-- Evaluate OSHA, USGS, patents, freight flows and national statistics agencies.
-- Add connector contribution templates, automated catalog checks and source rights metadata.
-
-Future milestones depend on public access, provider terms and contributor capacity. Propose changes through GitHub issues with a sample business question and source documentation.
+Future releases depend on access terms and source quality. Suggest datasets through GitHub issues with a business question and provider documentation.

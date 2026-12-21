@@ -1,7 +1,10 @@
 """DataFreeFall read-only industrial data gateway."""
 
 import argparse
+import industrial
+from mcp.types import ToolAnnotations
 import logging
+from zipfile import BadZipFile
 import os
 import re
 import time
@@ -15,8 +18,11 @@ from mcp.server.fastmcp import FastMCP
 # Some providers require credentials in query strings.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-app = FastAPI(title="DataFreeFall", version="0.1.0")
-mcp = FastMCP("DataFreeFall")
+app = FastAPI(title="DataFreeFall", version="0.2.0")
+mcp = FastMCP(
+    "DataFreeFall", host="127.0.0.1", port=8765, stateless_http=True, json_response=True
+)
+READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=True)
 HS = {
     "8427": "Forklifts and other lifting works trucks",
     "842710": "Electric self-propelled lifting works trucks",
@@ -101,9 +107,14 @@ PATTERNS = dict(
     cik="[0-9]{1,10}",
     port="[0-9]{4}",
 )
+EXTRA = industrial.catalog(source)
+SOURCES.update(EXTRA)
+PATTERNS.update(industrial.PATTERNS)
 _cache = {}
 _lock = Lock()
 _last_sec = 0.0
+_trade_lock = Lock()
+_next_trade = 0.0
 
 
 class ProviderError(Exception):
@@ -111,7 +122,11 @@ class ProviderError(Exception):
 
 
 def fetch(client, name, p, limit, key):
-    global _last_sec
+    global _last_sec, _next_trade
+    if name in ("comtrade", "trade"):
+        with _trade_lock:
+            time.sleep(max(0, _next_trade - time.monotonic()))
+            _next_trade = time.monotonic() + 2.0
     url = SOURCES[name]["endpoint"]
 
     def get(path="", **params):
@@ -207,10 +222,12 @@ def fetch(client, name, p, limit, key):
                 "sort[0][direction]": "desc",
             },
         )["response"]["data"]
-    if name == "sec":
+    if name in ("sec", "financials"):
         with _lock:
             time.sleep(max(0, _last_sec + 0.2 - time.monotonic()))
             _last_sec = time.monotonic()
+        if name == "financials":
+            return industrial.fetch(client, name, p, limit, key, url)
         r = client.get(
             url + "/CIK" + p["cik"].zfill(10) + ".json", headers={"User-Agent": key}
         )
@@ -222,24 +239,24 @@ def fetch(client, name, p, limit, key):
             measure="Trucks",
             **{"$order": "date DESC", "$limit": limit},
         )
-    raise ValueError("Unknown source")
+    return industrial.fetch(client, name, p, limit, key, url)
 
 
 @app.get("/v1/sources")
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def list_sources() -> dict:
     """Discover providers, required environment variables and exact query examples."""
     return SOURCES
 
 
 @app.get("/v1/equipment")
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def equipment_codes() -> dict:
     """List selected HS headings and subheadings for equipment trade queries."""
     return HS
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ)
 def query(source: str, params: dict[str, str], limit: int = 10) -> dict:
     """Read one provider. Use list_sources first. Pass exactly its example keys as strings."""
     if source not in SOURCES or not 1 <= limit <= 100:
@@ -265,7 +282,16 @@ def query(source: str, params: dict[str, str], limit: int = 10) -> dict:
             raise TypeError
     except httpx.HTTPStatusError as exc:
         raise ProviderError(f"{source} HTTP {exc.response.status_code}") from None
-    except (httpx.HTTPError, LookupError, TypeError, ValueError, AttributeError):
+    except (
+        BadZipFile,
+        OSError,
+        industrial.pypdf.errors.PdfReadError,
+        httpx.HTTPError,
+        LookupError,
+        TypeError,
+        ValueError,
+        AttributeError,
+    ):
         raise ProviderError(f"{source} unavailable or unexpected response") from None
     result = dict(
         source=source,
@@ -301,9 +327,11 @@ def health():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["rest", "mcp"])
+    parser.add_argument("mode", choices=["rest", "mcp", "http"])
     args = parser.parse_args()
-    if args.mode == "mcp":
+    if args.mode == "http":
+        mcp.run(transport="streamable-http")
+    elif args.mode == "mcp":
         mcp.run(transport="stdio")
     else:
         import uvicorn

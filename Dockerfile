@@ -1,6 +1,6 @@
 FROM python:3.13-slim
 WORKDIR /app
-COPY pyproject.toml LICENSE README.md datafreefall.py ./
+COPY pyproject.toml LICENSE README.md datafreefall.py industrial.py ./
 RUN pip install --no-cache-dir .
 USER 10001
 EXPOSE 8000

@@ -2,7 +2,20 @@
 
 [![Tests](https://github.com/kalyandhar84/DataFreeFall/actions/workflows/test.yml/badge.svg)](https://github.com/kalyandhar84/DataFreeFall/actions/workflows/test.yml)
 
-Query manufacturing, material handling and freight data from Python, REST or an MCP client. Version **0.1.0** provides ten read-only connectors. Each covers one dataset or query type. No LLM subscription or database is required.
+Query manufacturing, material handling and freight data from Python, REST or an MCP client. Version **0.2.0** offers **25 public dataset queries** and **6 optional integrations**. These are dataset-level connectors across multiple providers. Several reuse a provider's API. No LLM subscription or database is required.
+
+**[Connect to ChatGPT](CHATGPT.md)** � [All connector examples](SOURCES.md) � [Release notes](CHANGELOG.md) � [Roadmap](ROADMAP.md)
+
+## Questions to try
+
+| Question | Sources |
+|---|---|
+| How do US orders compare with shipments and inventories? | orders, shipments, inventories |
+| What was the value and quantity of electric lifting trucks exported to Canada? | trade with flow X, reporter 842, partner 124, HS 842710 |
+| What does NAICS 333924 cover? | naics |
+| How have material costs changed? | metals with steel, copper or lithium |
+| Who received federal forklift contracts? | awards |
+| Which papers and datasets discuss warehouse automation? | crossref, openalex, datacite |
 
 ## Try a forklift trade query
 
@@ -66,22 +79,7 @@ Try asking your agent to call `list_sources`, find electric trucks in `equipment
 
 ## Connector reference
 
-All input values are strings. The six anonymous examples returned records during release testing. The other four were checked with simulated responses only.
-
-| Source and provider documentation | Example parameters | Access |
-|---|---|---|
-| [worldbank](https://datahelpdesk.worldbank.org/knowledgebase/articles/889392-about-the-indicators-api-documentation) · manufacturing value added | `{"country":"USA","year":"2022"}` | Anonymous |
-| [fred](https://fred.stlouisfed.org/docs/api/fred/series_observations.html) · latest observations | `{"series":"IPMAN"}` | FRED_API_KEY |
-| [comtrade](https://comtradeplus.un.org/) · annual import preview | `{"reporter":"842","year":"2023","hs":"842710"}` | Anonymous preview |
-| [eurostat](https://ec.europa.eu/eurostat/web/user-guides/data-browser/api-data-access/api-introduction) · manufacturing index, unadjusted | `{"geo":"DE","year":"2023"}` | Anonymous |
-| [census](https://api.census.gov/data/timeseries/intltrade/imports/hs/examples.html) · monthly US general imports | `{"month":"2024-01","hs":"842710"}` | CENSUS_API_KEY |
-| [bls](https://www.bls.gov/developers/api_signature.htm) · recent labor series | `{"series":"CES3000000001"}` | Anonymous |
-| [unido](https://stat.unido.org/unido-statistics-portal-api) · competitive industrial performance | `{"country":"USA","year":"2022"}` | Anonymous |
-| [eia](https://www.eia.gov/opendata/) · monthly industrial electricity prices | `{"state":"IN"}` | EIA_API_KEY |
-| [sec](https://www.sec.gov/developer) · recent company filings | `{"cik":"0000037996"}` | SEC_USER_AGENT with organization and monitored email |
-| [bts](https://data.bts.gov/Research-and-Statistics/Border-Crossing-Entry-Data/keg4-3bc2) · inbound truck crossings | `{"port":"2402"}` | Anonymous |
-
-Use provider-specific codes. Comtrade uses reporter codes such as 842 for the US. World Bank and UNIDO use ISO3. Census covers trade in this release. Domestic orders and shipments are on the [roadmap](ROADMAP.md).
+See the [complete catalog](SOURCES.md) for every endpoint, exact parameters and environment variable. All input values are strings. Use the documented examples as starting points. Run `python smoke.py` to check all 25 public examples. The check contacts third parties and uses their rate limits. Failures may be temporary.
 
 ## REST contract
 
@@ -96,8 +94,8 @@ Results include source, base endpoint, parameters, description, UTC retrieval ti
 ## Docker
 
 ```sh
-docker build -t datafreefall:0.1.0 .
-docker run --rm -p 127.0.0.1:8000:8000 datafreefall:0.1.0
+docker build -t datafreefall:0.2.0 .
+docker run --rm -p 127.0.0.1:8000:8000 datafreefall:0.2.0
 ```
 
 Use locally. REST has no authentication. Add access controls, TLS and quota enforcement before sharing. Treat provider text as untrusted data. Avoid HTTP debug logs because providers may use keys in URLs.
