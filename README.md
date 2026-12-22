@@ -2,9 +2,25 @@
 
 [![Tests](https://github.com/kalyandhar84/DataFreeFall/actions/workflows/test.yml/badge.svg)](https://github.com/kalyandhar84/DataFreeFall/actions/workflows/test.yml)
 
-Query manufacturing, material handling and freight data from Python, REST or an MCP client. Version **0.2.0** offers **25 public dataset queries** and **6 optional integrations**. These are dataset-level connectors across multiple providers. Several reuse a provider's API. No LLM subscription or database is required.
+Query manufacturing, material handling and freight data from Python, REST or an MCP client. Version **0.3.0** offers **49 public queries** and **11 setup-dependent queries**. These are dataset-level connectors across multiple providers. Several reuse a provider's API. No LLM subscription or database is required.
 
 **[Connect to ChatGPT](CHATGPT.md)** | [All connector examples](SOURCES.md) | [Release notes](CHANGELOG.md) | [Roadmap](ROADMAP.md)
+
+## Freshness and coverage
+
+Check `list_sources` for the expected cadence and whether a required setting is present.
+`configured` does not check a credential's validity. Each query reports the version,
+actual endpoint, retrieval time and a `freshness` object for the returned sample.
+A historical query can correctly be flagged old. Unknown dates stay unknown.
+See [the source guide](SOURCES.md#freshness) for thresholds, limitations and registration links.
+
+```python
+from datafreefall import query
+r = query("trade_monthly", {"reporter":"842","partner":"156","flow":"M",
+                            "month":"2025-01","hs":"842710"})
+print(r["freshness"], r["records"])
+print(query("capacity", {}, 12)["records"])
+```
 
 ## Questions to try
 
@@ -79,7 +95,7 @@ Try asking your agent to call `list_sources`, find electric trucks in `equipment
 
 ## Connector reference
 
-See the [complete catalog](SOURCES.md) for every endpoint, exact parameters and environment variable. All input values are strings. Use the documented examples as starting points. Run `python smoke.py` to check all 25 public examples. The check contacts third parties and uses their rate limits. Failures may be temporary.
+See the [complete catalog](SOURCES.md) for every endpoint, exact parameters and environment variable. All input values are strings. Use the documented examples as starting points. Run `python smoke.py` to check all 49 public examples. The check contacts third parties and uses their rate limits. Failures may be temporary.
 
 ## REST contract
 
@@ -94,8 +110,8 @@ Results include source, base endpoint, parameters, description, UTC retrieval ti
 ## Docker
 
 ```sh
-docker build -t datafreefall:0.2.0 .
-docker run --rm -p 127.0.0.1:8000:8000 datafreefall:0.2.0
+docker build -t datafreefall:0.3.0 .
+docker run --rm -p 127.0.0.1:8000:8000 datafreefall:0.3.0
 ```
 
 Use locally. REST has no authentication. Add access controls, TLS and quota enforcement before sharing. Treat provider text as untrusted data. Avoid HTTP debug logs because providers may use keys in URLs.

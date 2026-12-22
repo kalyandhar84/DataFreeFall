@@ -1,20 +1,33 @@
-import os
 import io
-import tempfile
-import industrial
-import openpyxl
+import os
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 import httpx
+import openpyxl
 from fastapi.testclient import TestClient
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 import datafreefall as f
+import industrial
 
+REPORTS = {
+    "ita": "/press.pdf",
+    "hyster_annual": "/HY-2025-Annual-Report.pdf",
+    "hyster_earnings": "/2026-01-01-HYSTER-YALE-ANNOUNCES-Q1-RESULTS",
+    "toyota_annual": "../../item/2025_annual_financial_report_E.pdf",
+    "toyota_earnings": "../../item/2026_4Q_summary_E.pdf",
+    "kion_annual": "/2025-Q4_Annual_Report_KION_Group.pdf",
+    "kion_earnings": "/KION_Press-Release_Q1-2026.pdf",
+    "jungheinrich_annual": "https://media-live2.prod.scw.jungheinrichcloud.com/download-gb2025-data.pdf",
+}
 FIXTURES = {
+    "trade_monthly": {"data": [{"primaryValue": 1}]},
+    **REPORTS,
+    "crown_news": "<urlset><url><loc>https://www.crown.com/en-us/newsroom/articles/corporate-news/award.html</loc></url></urlset>",
     "worldbank": [{}, [{"value": 1}]],
     "fred": {"observations": [{"value": "1"}]},
     "comtrade": {"data": [{"primaryValue": 1}]},
@@ -77,16 +90,23 @@ class Gateway(unittest.TestCase):
         self.client = TestClient(f.app)
 
     def test_connectors(self):
-        self.assertEqual(set(f.SOURCES), set(FIXTURES))
+        self.assertEqual(set(f.SOURCES) - set(f.INTEL), set(FIXTURES))
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         csv_path = os.path.join(folder.name, "injuries.csv")
         with open(csv_path, "w") as fp:
             print("EventDate,Final Narrative", file=fp)
             print("2024,Forklift incident", file=fp)
-        for name, spec in f.SOURCES.items():
+        for name, fixture in FIXTURES.items():
+            spec = f.SOURCES[name]
 
-            def fake(request):
+            def fake(request, name=name, fixture=fixture):
+                if name in REPORTS:
+                    return httpx.Response(
+                        200, text=f'<a href="{REPORTS[name]}">PDF</a>'
+                    )
+                if name == "crown_news":
+                    return httpx.Response(200, text=fixture)
                 if name in industrial.M3 or name == "naics":
                     return httpx.Response(200, content=sheet(name))
                 if name == "patent":
@@ -97,7 +117,7 @@ class Gateway(unittest.TestCase):
                     return httpx.Response(
                         200, json={"id": 9, "countries": [{"iso3": "USA", "c": "840"}]}
                     )
-                return httpx.Response(200, json=FIXTURES[name])
+                return httpx.Response(200, json=fixture)
 
             with (
                 self.subTest(source=name),
@@ -125,6 +145,19 @@ class Gateway(unittest.TestCase):
                 self.assertFalse(result["cached"])
                 self.assertTrue(f.query(name, spec["example"], 1)["cached"])
                 self.assertNotIn("dummy", str(result))
+
+    def test_disclosures(self):
+        link = REPORTS["toyota_earnings"]
+        page = f'<a href="{link}">PDF</a>' * 2
+        page += '<a href="https://example.org/2025_1Q_summary_E.pdf">Other</a>'
+        rows = industrial.disclosures("toyota_earnings", page)
+        self.assertEqual(
+            [r["url"] for r in rows],
+            ["https://www.toyota-industries.com/company/item/2026_4Q_summary_E.pdf"],
+        )
+        for name in industrial.DISCLOSURES:
+            with self.assertRaises(ValueError):
+                industrial.disclosures(name, "<html>")
 
     def test_errors(self):
         self.assertEqual(

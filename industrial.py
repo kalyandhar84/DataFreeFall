@@ -4,9 +4,12 @@ import csv
 import html
 import io
 import re
+from html.parser import HTMLParser
+from urllib.parse import unquote, urljoin, urlsplit
 
 import openpyxl
 import pypdf
+from defusedxml import ElementTree
 
 PATTERNS = dict(
     partner="[0-9]{1,3}",
@@ -27,6 +30,109 @@ WB = {
 }
 M3 = {"shipments": 1, "orders": 2, "inventories": 4}
 EU = {"turnover": "sts_intv_m", "production": "sts_inpr_m"}
+
+TOYOTA = "https://www.toyota-industries.com/company/financial/"
+KION = "https://www.kiongroup.com/en/Investors/Events-Publications/Publications/"
+DISCLOSURES = {
+    "hyster_earnings": (
+        "Hyster-Yale",
+        "earnings releases",
+        "https://ir.hyster-yale.com/news-releases",
+        r".*ANNOUNCES-.*-RESULTS",
+    ),
+    "hyster_annual": (
+        "Hyster-Yale",
+        "annual reports",
+        "https://ir.hyster-yale.com/annual-report",
+        r"HY-.*-Annual-Report\.pdf",
+    ),
+    "ita": (
+        "Industrial Truck Association",
+        "public newsroom documents",
+        "https://www.indtrk.org/newsroom",
+        r".*\.pdf",
+    ),
+    "toyota_annual": (
+        "Toyota Industries",
+        "annual financial reports",
+        TOYOTA + "reports/index.html",
+        r"\d{4}_annual_financial_report_E\.pdf",
+    ),
+    "toyota_earnings": (
+        "Toyota Industries",
+        "earnings releases",
+        TOYOTA + "results/index.html",
+        r"\d{4}_[1-4]Q_summary_E\.pdf",
+    ),
+    "kion_annual": (
+        "KION Group",
+        "annual reports",
+        KION,
+        r".*annual[-_ ]report.*\.pdf",
+    ),
+    "kion_earnings": (
+        "KION Group",
+        "results press releases",
+        KION,
+        r".*press[-_ ]release.*\.pdf",
+    ),
+    "jungheinrich_annual": (
+        "Jungheinrich",
+        "annual reports",
+        "https://www.jungheinrich.com/en/investor-relations/reports-publications-6224",
+        r".*(?:gb20\d\d|geschaeftsbericht|annual-report).*\.pdf",
+    ),
+    "crown_news": (
+        "Crown Equipment",
+        "corporate news",
+        "https://www.crown.com/en-us/sitemap.xml",
+        r"[\w-]+\.html",
+    ),
+}
+
+
+class ReportLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        href = dict(attrs).get("href")
+        if tag == "a" and href:
+            self.links.append(href)
+
+
+def disclosures(name, text):
+    company, kind, base, pattern = DISCLOSURES[name]
+    host = urlsplit(base).netloc
+    if name == "jungheinrich_annual":
+        host = "media-live2.prod.scw.jungheinrichcloud.com"
+    if name == "crown_news":
+        try:
+            root = ElementTree.fromstring(text)
+        except ElementTree.ParseError as exc:
+            raise ValueError("Invalid sitemap") from exc
+        links = [e.text for e in root.iterfind(".//{*}loc") if e.text]
+    else:
+        parser = ReportLinks()
+        parser.feed(text)
+        links = parser.links
+    rows = {}
+    for link in links:
+        url = urljoin(base, link).split("#")[0]
+        parts = urlsplit(url)
+        if parts.scheme != "https" or parts.netloc != host:
+            continue
+        if name == "crown_news" and not parts.path.startswith(
+            "/en-us/newsroom/articles/corporate-news/"
+        ):
+            continue
+        filename = unquote(parts.path.rsplit("/", 1)[-1])
+        if re.fullmatch(pattern, filename, re.IGNORECASE):
+            rows[url] = dict(company=company, category=kind, document=filename, url=url)
+    if not rows:
+        raise ValueError("No matching official links")
+    return list(rows.values())
 
 
 def catalog(source):
@@ -106,6 +212,10 @@ def catalog(source):
             + code,
             dict(geo="DE", month="2024-01"),
         )
+    for name, (company, kind, url, _) in DISCLOSURES.items():
+        d[name] = source(
+            f"{company} official {kind}, links only in publisher order", url, {}
+        )
     return d
 
 
@@ -164,6 +274,9 @@ def metal_rows(text, material):
 
 
 def fetch(client, name, p, limit, key, url):
+    if name in DISCLOSURES:
+        return disclosures(name, client.get(url).raise_for_status().text)
+
     def get(**kw):
         return client.get(url, params=kw).raise_for_status().json()
 
@@ -218,7 +331,7 @@ def fetch(client, name, p, limit, key, url):
     if name == "patent":
         url += "/" + p["publication"] + "/en"
         res = client.get(url).raise_for_status()
-        title = re.search(r"<title>(.*?)</title>", res.text, re.S)
+        title = re.search(r"<title>(.*?)</title>", res.text, re.DOTALL)
         if not title:
             raise ValueError
         return [dict(title=html.unescape(title[1]).strip(), url=url)]
@@ -251,7 +364,18 @@ def fetch(client, name, p, limit, key, url):
     if name == "awards":
         body = dict(
             filters=dict(keywords=[term], award_type_codes=list("ABCD")),
-            fields=["Award ID", "Recipient Name", "Award Amount", "Description"],
+            sort="Last Modified Date",
+            order="desc",
+            fields=[
+                "Award ID",
+                "Recipient Name",
+                "Award Amount",
+                "Description",
+                "Last Modified Date",
+                "Start Date",
+                "End Date",
+                "Awarding Agency",
+            ],
             limit=limit,
         )
         return client.post(url, json=body).raise_for_status().json()["results"]
@@ -270,6 +394,7 @@ def fetch(client, name, p, limit, key, url):
         return [
             dict(
                 doi=x["id"],
+                published=x["attributes"].get("published"),
                 titles=x["attributes"]["titles"],
                 url=x["attributes"]["url"],
             )
