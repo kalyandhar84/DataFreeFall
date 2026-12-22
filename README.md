@@ -6,6 +6,29 @@ Query manufacturing, material handling and freight data from Python, REST or an 
 
 **[Connect to ChatGPT](CHATGPT.md)** | [All connector examples](SOURCES.md) | [Release notes](CHANGELOG.md) | [Roadmap](ROADMAP.md)
 
+## Configure sources
+
+Copy [sourceconfig.env.example](sourceconfig.env.example) to `sourceconfig.env` in the server working directory. In PowerShell, run this once.
+
+```powershell
+if (!(Test-Path sourceconfig.env)) { Copy-Item sourceconfig.env.example sourceconfig.env }
+```
+
+Edit the local file, then restart the server or Python process. With no file, all built-in queries are available by default. For MCP clients that start elsewhere, set `DFF_CONFIG` to the absolute file path in the server launch environment. A missing explicit file or unknown connector name stops startup. Environment variables override file values, including empty strings.
+
+```dotenv
+# Only list and allow these sources
+DFF_ENABLED=orders,shipments,trade_monthly,fred_unrate
+DFF_DISABLED=shipments
+DFF_FRED_SERIES=UNRATE
+```
+
+This example exposes orders, monthly trade and a new FRED unemployment series. Query `fred_unrate` with `{}`. Use `DFF_ENABLED=*` to include every connector, or leave it empty to enable none. Disabled IDs always take priority. Remove a custom series from both the series list and any explicit selection lists to delete it. PDF reading requires both report_page and an enabled supporting report index.
+
+Use [SOURCES.md](SOURCES.md#registration-and-local-settings) for provider keys. Keep credentials in the ignored local file or service settings. Never commit secrets to the example. In Docker use a read-only file mount and set DFF_CONFIG to the container path. On Azure use App Service settings. Check `list_sources` after restart. Filters apply to MCP, Python and REST queries. They are not user access controls.
+
+New FRED CSV series use fixed provider URLs. A different provider needs a [Python adapter and tests](CONTRIBUTING.md). Add its connector ID and any required setting to the example.
+
 ## Freshness and coverage
 
 Check `list_sources` for the expected cadence and whether a required setting is present.

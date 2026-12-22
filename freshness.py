@@ -86,7 +86,7 @@ def summarize(source, params, rows, today=None):
             value = None
         elif source == "osha":
             value = r.get("EventDate")
-        elif source in (
+        elif source.startswith("fred_") or source in (
             "worldbank",
             "logistics",
             "ports",

@@ -234,6 +234,18 @@ def headlines(client, term):
     )
 
 
+def fred_rows(client, url, code):
+    rows = csv.DictReader(io.StringIO(client.get(url).raise_for_status().text))
+    values = [
+        dict(date=r["observation_date"], value=float(r[code]), series=code)
+        for r in rows
+        if r[code] not in ("", ".")
+    ]
+    if not values:
+        raise ValueError
+    return values[::-1]
+
+
 def fetch(client, name, p, limit, key, url):
     term = p.get("term", "")
 
@@ -241,16 +253,7 @@ def fetch(client, name, p, limit, key, url):
         return client.get(url, params=params).raise_for_status()
 
     if name in SERIES:
-        rows = csv.DictReader(io.StringIO(client.get(url).raise_for_status().text))
-        code = SERIES[name][0]
-        values = [
-            dict(date=r["observation_date"], value=float(r[code]), series=code)
-            for r in rows
-            if r[code] not in ("", ".")
-        ]
-        if not values:
-            raise ValueError
-        return values[::-1]
+        return fred_rows(client, url, SERIES[name][0])
     if name in DIRECTORIES:
         return directory(name, get().text, url)
     if name == "report_page":

@@ -2,7 +2,6 @@
 
 import argparse
 import logging
-import os
 import re
 import time
 from datetime import UTC, datetime
@@ -17,6 +16,7 @@ from mcp.types import ToolAnnotations
 import freshness
 import industrial
 import intelligence
+import sourceconfig
 
 # Some providers require credentials in query strings.
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -121,6 +121,11 @@ PATTERNS.update(industrial.PATTERNS)
 INTEL = intelligence.catalog(source)
 SOURCES.update(INTEL)
 PATTERNS.update(intelligence.PATTERNS)
+_settings = sourceconfig.read_settings()
+SOURCES, _custom, _reports = sourceconfig.configure(
+    SOURCES, _settings, source, intelligence.FRED, intelligence.PDFS
+)
+PATTERNS["report"] = "|".join(_reports)
 for _name, _spec in SOURCES.items():
     _spec["cadence"] = freshness.CADENCE.get(_name, "variable")
 _cache = {}
@@ -141,6 +146,8 @@ def fetch(client, name, p, limit, key):
             time.sleep(max(0, _next_trade - time.monotonic()))
             _next_trade = time.monotonic() + 5.0
     url = SOURCES[name]["endpoint"]
+    if name in _custom:
+        return intelligence.fred_rows(client, url, _custom[name])
     if name in INTEL:
         return intelligence.fetch(client, name, p, limit, key, url)
     if name == "trade_monthly":
@@ -269,7 +276,7 @@ def list_sources() -> dict:
         name: dict(
             spec,
             configured=not spec["requires"]
-            or bool(os.getenv(spec["requires"], "").strip()),
+            or bool(sourceconfig.setting(_settings, spec["requires"])),
         )
         for name, spec in SOURCES.items()
     }
@@ -293,7 +300,7 @@ def query(source: str, params: dict[str, str], limit: int = 10) -> dict:
     ):
         raise ValueError(f"Expected parameters like {spec['example']}")
     env = spec["requires"]
-    key = os.getenv(env, "").strip() if env else ""
+    key = sourceconfig.setting(_settings, env) if env else ""
     if env and not key:
         raise ValueError(f"Configure {env} on the server")
     cache_key = (source, tuple(sorted(params.items())), limit)
